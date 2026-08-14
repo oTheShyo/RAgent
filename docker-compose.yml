@@ -1,0 +1,17 @@
+services:
+  rag:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/docs:/app/data/docs
+      - rag_data:/app/rag_data
+    env_file:
+      - .env
+    environment:
+      - RAG_DOCS_DIR=/app/data/docs
+      - RAG_DATA_DIR=/app/rag_data
+    restart: unless-stopped
+
+volumes:
+  rag_data:
