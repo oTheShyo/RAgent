@@ -126,6 +126,22 @@ RAgent/
 
 ## 技术栈
 
+## Docker 部署
+
+```bash
+docker compose up --build
+```
+
+`data/docs` 通过 bind mount 挂载，`rag_data` 使用命名卷持久化。
+
+## 测试
+
+```bash
+uv run pytest tests/ -v
+```
+
+覆盖 BM25 检索、混合融合（RRF/加权）、评估指标（Hit Rate/MRR/NDCG/Precision/Recall）、分块策略，共 73 个测试。
+
 | 层次 | 技术 |
 |------|------|
 | Web 框架 | FastAPI + Uvicorn |
