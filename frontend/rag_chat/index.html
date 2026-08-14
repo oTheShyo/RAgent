@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAgent - RAG Knowledge Assistant</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif;background:#f5f5f5;color:#1a1a1a;height:100vh;display:flex}
+.sidebar{width:260px;background:#1e1e2e;color:#cdd6f4;display:flex;flex-direction:column;padding:20px 16px;gap:16px;flex-shrink:0;overflow-y:auto}
+.sidebar h1{font-size:18px;font-weight:700;color:#fff}
+.sidebar .subtitle{font-size:11px;color:#6c7086}
+.sidebar .section-title{font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:#6c7086;margin-top:8px}
+.sidebar label{font-size:12px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#a6adc8}
+.sidebar label input[type=checkbox]{accent-color:#89b4fa}
+.btn{padding:8px 14px;border:none;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;transition:background 0.15s}
+.btn-primary{background:#89b4fa;color:#1e1e2e;width:100%}
+.btn-primary:hover{background:#74a0e8}
+.btn-ghost{background:#313244;color:#cdd6f4;width:100%;text-align:left}
+.btn-ghost:hover{background:#45475a}
+.btn-danger{background:#f38ba8;color:#1e1e2e;width:100%}
+.btn-danger:hover{background:#e07c97}
+.status-badge{font-size:10px;padding:3px 8px;border-radius:10px;display:inline-block}
+.status-ok{background:#a6e3a1;color:#1e1e2e}
+.status-warn{background:#f9e2af;color:#1e1e2e}
+.status-err{background:#f38ba8;color:#1e1e2e}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.header{padding:14px 24px;background:#fff;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;gap:16px}
+.header h2{font-size:15px;font-weight:600}
+.tabs{display:flex;gap:4px;padding:0 24px;background:#fff;border-bottom:1px solid #e0e0e0}
+.tab{padding:10px 18px;font-size:13px;font-weight:500;color:#888;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;background:none;border-top:none;border-left:none;border-right:none}
+.tab:hover{color:#555}
+.tab.active{color:#1e1e2e;border-bottom-color:#89b4fa}
+.tab-content{flex:1;overflow-y:auto;display:none}
+.tab-content.active{display:flex;flex-direction:column}
+.messages{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+.msg{max-width:80%;display:flex;flex-direction:column;gap:4px}
+.msg.user{align-self:flex-end}
+.msg.assistant{align-self:flex-start}
+.msg .label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#888;padding:0 4px}
+.msg .bubble{padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.6;word-wrap:break-word}
+.msg.user .bubble{background:#1e1e2e;color:#fff;border-bottom-right-radius:4px}
+.msg.assistant .bubble{background:#fff;color:#1a1a1a;border:1px solid #e0e0e0;border-bottom-left-radius:4px}
+.msg .sources{margin-top:6px;font-size:11px}
+.source-card{background:#f0f0f0;border-radius:6px;padding:6px 10px;margin-top:4px;cursor:pointer}
+.source-card:hover{background:#e0e0e0}
+.source-card .src-idx{font-weight:700;font-size:10px;color:#89b4fa}
+.source-card .src-file{color:#666}
+.source-card .src-preview{font-size:11px;color:#555;margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.input-area{padding:16px 24px;background:#fff;border-top:1px solid #e0e0e0;display:flex;gap:10px}
+.input-area input{flex:1;padding:10px 16px;border:1px solid #d0d0d0;border-radius:8px;font-size:14px;outline:none}
+.input-area input:focus{border-color:#89b4fa}
+.input-area button{padding:10px 20px;background:#1e1e2e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:background 0.15s}
+.input-area button:hover{background:#313244}
+.input-area button:disabled{opacity:0.5;cursor:not-allowed}
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#999;text-align:center;gap:8px}
+.empty-state h3{font-size:16px;font-weight:600;color:#555}
+.empty-state p{font-size:13px;max-width:320px}
+.toast{position:fixed;top:20px;right:20px;padding:12px 20px;border-radius:8px;font-size:13px;font-weight:500;z-index:1000;animation:slideIn 0.25s ease-out;max-width:320px;word-break:break-word;white-space:normal}
+.toast-info{background:#1e1e2e;color:#fff}
+.toast-error{background:#f38ba8;color:#1e1e2e}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.agent-steps{padding:8px 12px;margin:4px 0;background:#f8f8f8;border-left:3px solid #89b4fa;border-radius:4px;font-size:12px}
+.agent-steps .step-thought{color:#333;font-weight:500}
+.agent-steps .step-action{color:#89b4fa;font-size:11px}
+.agent-steps .step-obs{color:#666;font-size:11px;margin-top:2px}
+.graph-container{padding:20px;overflow-y:auto}
+.graph-entity{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:12px 16px;margin-bottom:8px}
+.graph-entity .ent-name{font-weight:600;color:#1e1e2e}
+.graph-entity .ent-type{font-size:11px;color:#888;margin-left:8px}
+.graph-entity .ent-rel{font-size:12px;color:#555;margin-top:4px}
+.eval-container{padding:20px;overflow-y:auto}
+.eval-metric{display:flex;justify-content:space-between;padding:12px 16px;background:#fff;border:1px solid #e0e0e0;border-radius:8px;margin-bottom:8px}
+.eval-metric .metric-name{font-weight:600}
+.eval-metric .metric-value{color:#89b4fa;font-weight:700;font-size:16px}
+.graph-main{display:flex;gap:12px;height:100%;min-height:0}
+.graph-canvas-wrap{flex:1;min-width:0;background:#fff;border-radius:8px;border:1px solid #e0e0e0;overflow:hidden;position:relative}
+.graph-canvas-wrap .graph-toolbar{position:absolute;top:10px;left:10px;z-index:10;display:flex;gap:6px;flex-wrap:wrap}
+.graph-canvas-wrap .graph-toolbar button{padding:6px 12px;font-size:11px;border-radius:4px;border:1px solid #d0d0d0;background:#fff;cursor:pointer;font-weight:500}
+.graph-canvas-wrap .graph-toolbar button:hover{background:#f0f0f0}
+.graph-canvas-wrap .graph-toolbar button.primary{background:#89b4fa;color:#fff;border-color:#89b4fa}
+#graphCanvas{width:100%;height:100%}
+.graph-legend{width:200px;flex-shrink:0;background:#fff;border-radius:8px;border:1px solid #e0e0e0;padding:12px;overflow-y:auto;font-size:12px}
+.graph-legend h4{font-size:13px;margin-bottom:10px;color:#333}
+.graph-legend .legend-item{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.graph-legend .legend-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;border:1px solid #333}
+.graph-legend .legend-count{color:#888;font-size:11px;margin-left:auto}
+.graph-detail{background:#fff;border-radius:8px;border:1px solid #e0e0e0;padding:12px 16px;font-size:12px;color:#555;margin-top:0;min-height:40px;display:flex;align-items:center;gap:12px}
+.graph-detail strong{color:#333}
+.graph-detail .detail-type{color:#89b4fa;font-weight:500}
+
+@media(max-width:700px){.sidebar{display:none}.msg{max-width:92%}}
+</style>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js" integrity="sha384-hQiS3pHN272vQg3Yxv+h9eJDB+peejHT2uA031YxhWTxH7miNr5arcgJD2Ytx3uS" crossorigin="anonymous"></script>
+</head>
+<body>
+<aside class="sidebar">
+  <h1>RAgent</h1>
+  <p class="subtitle">Enterprise RAG System</p>
+  <div style="margin:4px 0"><span class="status-badge status-warn" id="kbStatus">KB: Not Built</span></div>
+  <div style="font-size:10px;color:#6c7086;margin-bottom:4px" id="kbDetail"></div>
+  <div class="section-title">Mode</div>
+  <label><input type="checkbox" id="agentMode"> Agentic RAG (Self-RAG)</label>
+  <label><input type="checkbox" id="memoryToggle" checked> Conversation Memory</label>
+  <div class="section-title">Knowledge Base</div>
+  <button class="btn btn-primary" onclick="buildKB()">Build / Reload KB</button>
+  <button class="btn btn-ghost" onclick="uploadDocs()">Upload Documents</button>
+  <button class="btn btn-danger" onclick="clearMemory()">Clear Memory</button>
+  <div style="margin-top:auto">
+    <p class="subtitle" style="margin:0">LCEL + Hybrid + BM25</p>
+    <p class="subtitle" style="margin:0">LangChain | Chroma | FastAPI</p>
+  </div>
+</aside>
+<div class="main">
+  <div class="header">
+    <h2 id="headerTitle">RAG Chat</h2>
+    <span class="status-badge status-ok" id="serverStatus">Connected</span>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('chat')">Chat</button>
+    <button class="tab" onclick="switchTab('agent')">Agent</button>
+    <button class="tab" onclick="switchTab('graph')">Knowledge Graph</button>
+    <button class="tab" onclick="switchTab('eval')">Evaluation</button>
+  </div>
+  <div class="tab-content active" id="tab-chat">
+    <div class="messages" id="messages">
+      <div class="empty-state" id="emptyState">
+        <h3>RAG Knowledge Assistant</h3>
+        <p>Ask questions about your documents. Build the knowledge base first, then start chatting.</p>
+      </div>
+    </div>
+    <div class="input-area">
+      <input type="text" id="chatInput" placeholder="Ask a question..." onkeydown="if(event.key==='Enter')sendChat()">
+      <button id="sendBtn" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+  <div class="tab-content" id="tab-agent">
+    <div class="messages" id="agentMessages">
+      <div class="empty-state">
+        <h3>Agentic RAG (Self-RAG)</h3>
+        <p>The agent retrieves, scores relevance, reflects on answer quality, and re-retrieves if needed. Multi-hop reasoning supported.</p>
+      </div>
+    </div>
+    <div class="input-area">
+      <input type="text" id="agentInput" placeholder="Ask a complex question..." onkeydown="if(event.key==='Enter')sendAgent()">
+      <button id="agentSendBtn" onclick="sendAgent()">Send</button>
+    </div>
+  </div>
+  <div class="tab-content" id="tab-graph">
+    <div class="graph-container" style="display:flex;flex-direction:column;height:100%;padding:16px;gap:10px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="buildGraph()">Build Knowledge Graph</button>
+        <button class="btn btn-ghost" onclick="resetGraph()" style="width:auto">Full Graph</button>
+        <input type="text" id="graphSearchInput" placeholder="Search entities..." style="width:200px;padding:8px 12px;border:1px solid #d0d0d0;border-radius:6px;font-size:13px" onkeydown="if(event.key==='Enter')searchGraph()">
+        <button class="btn btn-ghost" onclick="searchGraph()" style="width:auto">Search</button>
+        <span id="graphStats" style="font-size:12px;color:#888;margin-left:8px"></span>
+      </div>
+      <div class="graph-main">
+        <div class="graph-canvas-wrap">
+          <div class="graph-toolbar">
+            <button onclick="resetGraph()" title="Show full graph">&#8634; Reset</button>
+            <button onclick="graphNetwork&&graphNetwork.fit({animation:true})" title="Fit to view">&#8982; Fit</button>
+            <button onclick="toggleGraphPhysics()" title="Toggle physics">&#9881; Physics</button>
+          </div>
+          <div id="graphCanvas"></div>
+        </div>
+        <div class="graph-legend" id="graphLegend">
+          <h4>Entity Types</h4>
+          <div id="legendItems"><span style="color:#999">Build graph first</span></div>
+        </div>
+      </div>
+      <div class="graph-detail" id="graphDetail">
+        <span style="color:#999">Click a node to explore its connections. Use Search to find specific entities.</span>
+      </div>
+    </div>
+  </div>
+  <div class="tab-content" id="tab-eval">
+    <div class="eval-container" id="evalContainer">
+      <button class="btn btn-primary" style="margin-bottom:16px" onclick="runEval()">Run Evaluation</button>
+      <div id="evalResults"></div>
+    </div>
+  </div>
+</div>
+<input type="file" id="fileInput" multiple accept=".txt,.pdf,.md,.docx" style="display:none" onchange="handleUpload(event)">
+<script>
+const API='/rag';let isStreaming=false;let currentBubble=null;let activeTab='chat';let streamAbort=null;
+async function init(){try{const r=await fetch(API+'/knowledge');const s=await r.json();updateKBStatus(s.knowledge_base_loaded,s.knowledge_base_loaded?s.num_chunks+' chunks':'Not built');document.getElementById('serverStatus').textContent='Connected';document.getElementById('serverStatus').className='status-badge status-ok'}catch(e){document.getElementById('serverStatus').textContent='Offline';document.getElementById('serverStatus').className='status-badge status-err';updateKBStatus(false)}}
+function updateKBStatus(l,s){const e=document.getElementById('kbStatus');const d=document.getElementById('kbDetail');if(l){e.textContent='KB Ready';e.className='status-badge status-ok';if(d)d.textContent=s||''}else{e.textContent='KB: Not Built';e.className='status-badge status-warn';if(d)d.textContent='Build KB first to ask questions'}}
+function switchTab(t){activeTab=t;document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));event.target.classList.add('active');document.getElementById('tab-'+t).classList.add('active');const titles={chat:'RAG Chat',agent:'Agentic RAG',graph:'Knowledge Graph',eval:'Evaluation'};document.getElementById('headerTitle').textContent=titles[t]||'RAgent'}
+function sendChat(){if(isStreaming)return;const i=document.getElementById('chatInput');const q=i.value.trim();if(!q)return;i.value='';hideEmpty();addMsg('chat','user',q);const useMem=document.getElementById('memoryToggle').checked;const useAgent=document.getElementById('agentMode').checked;const ep=useAgent?API+'/agent/stream':(useMem?API+'/conversation/stream':API+'/chat/stream');currentBubble=addMsg('chat','assistant','',true);streamRequest(ep,{question:q,top_k:5,session_id:'default'},'chat')}
+function sendAgent(){if(isStreaming)return;const i=document.getElementById('agentInput');const q=i.value.trim();if(!q)return;i.value='';const mc=document.getElementById('agentMessages');const es=mc.querySelector('.empty-state');if(es)es.style.display='none';addMsgEl(mc,'user',q);currentBubble=addMsgEl(mc,'assistant','',true);streamRequest(API+'/agent/stream',{question:q,top_k:5,session_id:'agent'},'agent')}
+function streamRequest(url,body,target){isStreaming=true;document.getElementById('sendBtn').disabled=true;const agentBtn=document.getElementById('agentSendBtn');if(agentBtn)agentBtn.disabled=true;if(streamAbort)streamAbort.abort();streamAbort=new AbortController();fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:streamAbort.signal}).then(r=>{const reader=r.body.getReader();const decoder=new TextDecoder();let buf='',srcs=null;function process(text){buf+=text;const lines=buf.split('\n');buf=lines.pop()||'';for(const line of lines){if(!line.startsWith('data: '))continue;try{const d=JSON.parse(line.slice(6));if(d.type==='sources'){srcs=d.data;renderSources(currentBubble,srcs)}else if(d.type==='step'){renderStep(currentBubble,d.data)}else if(d.type==='reflection'){if(currentBubble){const rdiv=currentBubble.querySelector('.reflection');if(rdiv)rdiv.textContent='Reflection: '+d.data}}else if(d.type==='chunk'){appendChunk(currentBubble,d.data)}else if(d.type==='done'){finish(target)}}catch(e){}}}
+function go(){reader.read().then(({done,value})=>{if(done){finish(target);return}process(decoder.decode(value,{stream:true}));go()}).catch(()=>finish(target))}go()}).catch(e=>{if(e.name==='AbortError'){finish(target);return}if(currentBubble){const b=currentBubble.querySelector('.bubble');if(b)b.innerHTML='<span style="color:#f38ba8">Error: '+esc(e.message)+'</span><br><span style="font-size:11px;color:#888">Check that the knowledge base is built and the server is running.</span>'}finish(target)})}
+function finish(target){isStreaming=false;streamAbort=null;document.getElementById('sendBtn').disabled=false;const ab=document.getElementById('agentSendBtn');if(ab)ab.disabled=false;if(currentBubble){const b=currentBubble.querySelector('.bubble');if(b)b.classList.remove('streaming-cursor')}currentBubble=null}
+function addMsg(target,role,content,stream){const mc=target==='chat'?document.getElementById('messages'):document.getElementById('agentMessages');hideEmpty();return addMsgEl(mc,role,content,stream)}
+function addMsgEl(mc,role,content,stream){const d=document.createElement('div');d.className='msg '+role;const lbl=role==='user'?'You':'Assistant';d.innerHTML='<div class="label">'+lbl+'</div><div class="bubble">'+esc(content)+'</div><div class="sources"></div><div class="reflection" style="font-size:11px;color:#888;margin-top:4px"></div>';if(stream)d.querySelector('.bubble').classList.add('streaming-cursor');mc.appendChild(d);mc.scrollTop=mc.scrollHeight;return d}
+function appendChunk(el,text){if(!el)return;const b=el.querySelector('.bubble');if(b){b.textContent+=text;const mc=el.closest('.messages');if(mc)mc.scrollTop=mc.scrollHeight}}
+function renderSources(el,srcs){if(!el||!srcs||!srcs.length)return;const c=el.querySelector('.sources');c.innerHTML=srcs.map(s=>'<div class="source-card"><span class="src-idx">['+s.index+']</span> <span class="src-file">'+esc((s.source||'').split('/').pop()||s.source)+'</span><div class="src-preview">'+esc(s.content)+'</div></div>').join('')}
+function renderStep(el,step){if(!el)return;const c=el.querySelector('.sources');const sd=document.createElement('div');sd.className='agent-steps';sd.innerHTML='<div class="step-thought">'+esc(step.thought)+'</div><div class="step-action">['+esc(step.action)+']</div>'+(step.observation?'<div class="step-obs">'+esc(step.observation)+'</div>':'');c.appendChild(sd)}
+function hideEmpty(){const e=document.getElementById('emptyState');if(e)e.style.display='none'}
+function esc(s){if(!s)return'';const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+async function buildKB(){toast('Building knowledge base...','info');const bb=document.querySelector('.btn-primary');if(bb){bb.disabled=true;bb.textContent='Building...'}try{const r=await fetch(API+'/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(r.ok){toast('Done: '+d.num_chunks+' chunks indexed','info');updateKBStatus(true,d.num_chunks+' chunks, '+d.collection_name)}else{toast('Error: '+(d.detail||'Unknown error'),'error')}}catch(e){toast('Failed: '+e.message,'error')}finally{if(bb){bb.disabled=false;bb.textContent='Build / Reload KB'}}}
+function uploadDocs(){document.getElementById('fileInput').click()}
+async function handleUpload(e){const files=e.target.files;if(!files.length)return;const fd=new FormData();for(const f of files)fd.append('files',f);fd.append('collection_name','rag_docs');toast('Uploading...','info');try{const r=await fetch(API+'/knowledge/upload',{method:'POST',body:fd});const d=await r.json();if(r.ok){toast(d.message,'info');updateKBStatus(true)}else{toast('Error: '+d.detail,'error')}}catch(er){toast('Failed: '+er.message,'error')}e.target.value=''}
+async function clearMemory(){try{await fetch(API+'/conversation/clear?session_id=default',{method:'POST'});toast('Memory cleared','info')}catch(e){toast('Failed: '+e.message,'error')}}
+var graphNetwork=null;var graphPhysicsEnabled=true;
+var graphPollTimer=null;
+async function buildGraph(chunks){chunks=chunks||8;try{const r=await fetch(API+'/graph/build?max_chunks='+chunks,{method:'POST'});const d=await r.json();if(d.status==='started'){toast('Building graph in background ('+chunks+' chunks)...','info');startGraphPoll()}else if(d.status==='already_building'){toast('Already building...','info');startGraphPoll()}else{toast('Error: '+d.detail,'error')}}catch(e){toast('Failed: '+e.message,'error')}}
+function startGraphPoll(){if(graphPollTimer)clearInterval(graphPollTimer);graphPollTimer=setInterval(async()=>{try{const r=await fetch(API+'/graph/build/progress');const p=await r.json();document.getElementById('graphStats').textContent='Building: '+p.processed+'/'+p.total+' chunks, '+p.entities+' entities';if(p.status==='done'){clearInterval(graphPollTimer);graphPollTimer=null;await loadGraphData();toast('Graph complete: '+p.entities+' entities, '+p.relations+' relations','info')}else if(p.status==='error'){clearInterval(graphPollTimer);graphPollTimer=null;toast('Graph build failed: '+(p.error||'unknown'),'error');document.getElementById('graphStats').textContent='Build failed'}}catch(e){}},2000)}
+async function loadGraphData(query){try{let url=API+'/graph/data';if(query)url+='?query='+encodeURIComponent(query);const r=await fetch(url);const d=await r.json();if(d.nodes&&d.nodes.length){renderGraph(d);updateLegend(d);updateGraphStats(d);if(d.matched_entities){document.getElementById('graphDetail').innerHTML='<strong>Matched:</strong> '+d.matched_entities.map(e=>'<span class="detail-type">'+esc(e)+'</span>').join(', ')}else{document.getElementById('graphDetail').innerHTML='<span style="color:#888">Click a node to explore. Search to filter.</span>'}}else{document.getElementById('graphCanvas').innerHTML='<div class="empty-state"><p>'+((d.status==='not_built')?'Knowledge graph not built yet. Click "Build Knowledge Graph" above.':'No graph data found for this query.')+'</p></div>';updateLegend(null);updateGraphStats(d)}}catch(e){console.error(e)}}
+function renderGraph(data){const container=document.getElementById('graphCanvas');container.innerHTML='';const options={nodes:{shape:'dot',size:16,font:{size:12,face:'-apple-system,BlinkMacSystemFont,sans-serif',color:'#333'},borderWidth:1.5,shadow:{enabled:true,size:8}},edges:{width:1.5,color:{color:'#aaa',highlight:'#89b4fa'},smooth:{type:'continuous'},arrows:{to:{enabled:true,scaleFactor:0.6}},font:{size:9,color:'#666',strokeWidth:0},labelHighlightBold:false},physics:{enabled:graphPhysicsEnabled,solver:'forceAtlas2Based',forceAtlas2Based:{gravitationalConstant:-40,centralGravity:0.005,springLength:150,springConstant:0.08,damping:0.3},stabilization:{iterations:200}},interaction:{hover:true,tooltipDelay:200,zoomView:true,dragView:true,navigationButtons:false}};graphNetwork=new vis.Network(container,data,options);graphNetwork.on('click',function(params){if(params.nodes.length>0){const nodeId=params.nodes[0];const nodeData=data.nodes.find(n=>n.id===nodeId);if(nodeData){document.getElementById('graphDetail').innerHTML='<strong>'+esc(nodeData.id)+'</strong> <span class="detail-type">'+esc(nodeData.group||'OTHER')+'</span> Loaded 1-hop neighborhood';loadGraphData(nodeId)}}});graphNetwork.on('stabilizationIterationsDone',function(){graphNetwork.setOptions({physics:{enabled:graphPhysicsEnabled}})})}
+function updateLegend(data){const container=document.getElementById('legendItems');if(!data||!data.nodes||!data.nodes.length){container.innerHTML='<span style="color:#999">No entities</span>';return}const counts={};data.nodes.forEach(n=>{const t=n.group||'OTHER';counts[t]=(counts[t]||0)+1});const colors={'INSTRUMENT':'#e6194b','METHOD':'#3cb44b','PARAMETER':'#ffe119','MATERIAL':'#4363d8','CONCEPT':'#f58231','METRIC':'#911eb4','PHENOMENON':'#42d4f4','ORGANIZATION':'#f032e6','PERSON':'#bfef45','OTHER':'#a9a9a9'};container.innerHTML=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([t,c])=>'<div class="legend-item"><span class="legend-dot" style="background:'+(colors[t]||'#a9a9a9')+'"></span>'+esc(t)+'<span class="legend-count">'+c+'</span></div>').join('')}
+function updateGraphStats(d){const el=document.getElementById('graphStats');if(!d||d.status==='not_built'){el.textContent='Not built'}else{el.textContent=(d.node_count||0)+' nodes, '+(d.edge_count||0)+' edges'}}
+function resetGraph(){document.getElementById('graphSearchInput').value='';document.getElementById('graphDetail').innerHTML='<span style="color:#888">Full knowledge graph. Click a node to explore.</span>';loadGraphData()}
+async function searchGraph(){const q=document.getElementById('graphSearchInput').value.trim();if(!q){resetGraph();return}document.getElementById('graphDetail').innerHTML='<span style="color:#888">Searching for entities matching "'+esc(q)+'"...</span>';await loadGraphData(q)}
+function toggleGraphPhysics(){graphPhysicsEnabled=!graphPhysicsEnabled;if(graphNetwork){graphNetwork.setOptions({physics:{enabled:graphPhysicsEnabled}})}toast('Physics: '+(graphPhysicsEnabled?'ON':'OFF (drag to explore)'),'info')}
+
+async function runEval(){toast('Running evaluation...','info');try{const r=await fetch(API+'/eval/run',{method:'POST'});const d=await r.json();if(r.ok){let html='<div class="eval-metric"><span class="metric-name">Queries Evaluated</span><span class="metric-value">'+d.num_queries+'</span></div>';html+='<div class="eval-metric"><span class="metric-name">Avg Latency</span><span class="metric-value">'+d.avg_latency_ms+' ms</span></div>';html+='<div class="eval-metric"><span class="metric-name">Avg Docs/Query</span><span class="metric-value">'+d.avg_docs_per_query+'</span></div>';html+='<div class="eval-metric"><span class="metric-name">Unique Sources</span><span class="metric-value">'+d.unique_sources_touched+'</span></div>';const qs=d.query_results||[];qs.forEach(q=>{html+='<div class="graph-entity"><span class="ent-name">'+esc(q.query)+'</span><div style="font-size:12px;color:#666">Latency: '+q.latency_ms+'ms | Docs: '+q.docs_returned+' | Source: '+esc(q.top_source||'')+'</div></div>'});document.getElementById('evalResults').innerHTML=html;toast('Evaluation complete','info')}else{toast('Error: '+d.detail,'error')}}catch(e){toast('Failed: '+e.message,'error')}}
+function toast(m,t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';document.body.appendChild(el)}el.className='toast toast-'+t;el.textContent=m;clearTimeout(el._timer);el._timer=setTimeout(()=>el.remove(),3000)}
+window.addEventListener('beforeunload',function(){if(streamAbort)streamAbort.abort()});
+init();
+</script>
+</body>
+</html>
